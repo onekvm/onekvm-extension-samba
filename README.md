@@ -6,7 +6,7 @@ This extension provides three related features from Advanced Settings:
 - Samba account management;
 - remote SMB gateways, optionally exposed to OneKVM as `virtual-media` directories.
 
-The browser-facing extension runs without elevated privileges. Its CLI sends validated JSON over `/run/onekvm-samba/control.sock` to `onekvm-samba-manager`, a small privileged runtime responsible for account changes, `smbd`, and CIFS mounts. Password method arguments are marked `secret`; the extension host validates them from stdin without copying them into process arguments.
+The browser-facing extension runs without elevated privileges. Its CLI sends validated JSON over `/run/onekvm-samba/control.sock` to `onekvm-samba-manager`, a small privileged runtime responsible for account changes, `smbd`, and CIFS mounts. The runtime directory is traversable by the extension group, while the control socket itself is writable only by root and that group. Password method arguments are marked `secret`; the extension host validates them from stdin without copying them into process arguments.
 
 Integrated shares cannot be deleted, but may be disabled or made read-only. Custom server shares are restricted to existing directories beneath `/mnt/storage` in both the UI and runtime.
 

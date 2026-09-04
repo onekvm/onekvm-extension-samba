@@ -6,7 +6,7 @@
 - 管理 Samba 用户；
 - 挂载远程 SMB 共享作为 Gateway，并可选地接入虚拟媒体。
 
-网页扩展本身不持有特权。插件 CLI 会把经过验证的 JSON 通过 `/run/onekvm-samba/control.sock` 发送给最小化的特权服务 `onekvm-samba-manager`；只有该服务负责账号变更、`smbd` 和 CIFS 挂载。密码参数在 manifest 中标记为 `secret`，扩展宿主只从 stdin 传递，不会写入进程参数。
+网页扩展本身不持有特权。插件 CLI 会把经过验证的 JSON 通过 `/run/onekvm-samba/control.sock` 发送给最小化的特权服务 `onekvm-samba-manager`；临时目录允许扩展组穿越，而控制 socket 本身仅允许 root 和该组写入。只有该服务负责账号变更、`smbd` 和 CIFS 挂载。密码参数在 manifest 中标记为 `secret`，扩展宿主只从 stdin 传递，不会写入进程参数。
 
 集成共享不能删除，但可以禁用或设置为只读。用户添加的共享必须是 `/mnt/storage` 下已经存在的目录，UI 和 runtime 都会校验。
 
