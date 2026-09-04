@@ -1,0 +1,27 @@
+[Unit]
+Description=OneKVM integrated Samba server
+After=network.target mnt-storage.mount
+ConditionPathExists=/data/onekvm/samba/smb.conf
+
+[Service]
+Type=notify
+ExecStart=/usr/sbin/smbd --foreground --no-process-group --configfile=/data/onekvm/samba/smb.conf
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2s
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/mnt/storage /data/onekvm/samba /run/onekvm-samba
+

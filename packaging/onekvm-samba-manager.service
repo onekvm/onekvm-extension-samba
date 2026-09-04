@@ -1,0 +1,30 @@
+[Unit]
+Description=OneKVM Samba runtime manager
+After=local-fs.target onekvm-extension-host.service
+Wants=onekvm-extension-host.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/onekvm-samba-manager
+Restart=on-failure
+RestartSec=2s
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=no
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETGID CAP_SETUID
+AmbientCapabilities=CAP_SYS_ADMIN CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETGID CAP_SETUID
+ReadWritePaths=/data/onekvm/samba /data/onekvm/app-data/samba /run/onekvm-samba /mnt/storage /etc /var/log
+
+[Install]
+WantedBy=multi-user.target
