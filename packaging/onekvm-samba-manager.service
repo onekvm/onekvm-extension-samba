@@ -1,7 +1,7 @@
 [Unit]
 Description=OneKVM Samba runtime manager
-After=local-fs.target onekvm-extension-host.service
-Wants=onekvm-extension-host.service
+After=local-fs.target systemd-tmpfiles-setup.service onekvm-extension-host.service
+Wants=systemd-tmpfiles-setup.service onekvm-extension-host.service
 
 [Service]
 Type=simple

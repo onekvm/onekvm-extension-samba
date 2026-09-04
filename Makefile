@@ -21,10 +21,11 @@ onekvm-samba-manager: src/manager.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -Wall -Wextra -Wpedantic $< $(LDFLAGS) $(LDLIBS) -o $@
 
 install-runtime: onekvm-samba-manager
-	install -d $(DESTDIR)$(LIBEXECDIR) $(DESTDIR)$(PREFIX)/lib/systemd/system
+	install -d $(DESTDIR)$(LIBEXECDIR) $(DESTDIR)$(PREFIX)/lib/systemd/system $(DESTDIR)$(PREFIX)/lib/tmpfiles.d
 	install -m 0755 onekvm-samba-manager $(DESTDIR)$(LIBEXECDIR)/onekvm-samba-manager
 	install -m 0644 packaging/onekvm-samba-manager.service $(DESTDIR)$(PREFIX)/lib/systemd/system/
 	install -m 0644 packaging/onekvm-samba-smbd.service $(DESTDIR)$(PREFIX)/lib/systemd/system/
+	install -m 0644 packaging/onekvm-samba.conf $(DESTDIR)$(PREFIX)/lib/tmpfiles.d/
 
 install-extension: onekvm-extension-samba
 	install -d $(DESTDIR)$(EXTENSION_ROOT)/bin $(DESTDIR)$(EXTENSION_ROOT)/web
