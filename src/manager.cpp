@@ -714,7 +714,6 @@ bool WriteSmbConfig(const Config &config) {
       "log file = /data/onekvm/samba/log/log.%m\n"
       "max log size = 1024\n"
       "logging = file\n"
-      "mdns name = disabled\n"
       "workgroup = " + config.workgroup + "\n\n";
   for (const Share &share : config.shares) {
     if (!share.enabled)
