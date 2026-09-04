@@ -1125,6 +1125,9 @@ int main() {
     }
   }
   if (chmod(kData, 0700) != 0 || chmod(kCredentialRoot, 0700) != 0 ||
+      chmod("/data/onekvm/samba/state", 0755) != 0 ||
+      chmod("/data/onekvm/samba/cache", 0755) != 0 ||
+      chmod("/run/onekvm-samba/lock", 0755) != 0 ||
       chmod(kExtensionData, 0755) != 0 || chmod(kGatewayRoot, 0755) != 0 ||
       chown(kExtensionData, 0, 0) != 0 || chown(kGatewayRoot, 0, 0) != 0) {
     std::cerr << "onekvm-samba-manager: secure data directories: "
