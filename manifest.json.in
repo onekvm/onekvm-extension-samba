@@ -2,7 +2,6 @@
   "manifest_version": 1,
   "id": "samba",
   "name": "Samba",
-  "description": "Share user data over SMB and connect remote SMB shares as gateways.",
   "i18n": {
     "default": { "name": "Samba", "description": "Share user data over SMB and connect remote SMB shares as gateways." },
     "zh": { "name": "Samba", "description": "通过 SMB 共享用户数据，并将远程 SMB 共享连接为 Gateway。" },
