@@ -512,7 +512,10 @@ std::string MountInfoDecode(const std::string &value) {
 }
 
 bool GatewayMounted(const Gateway &gateway) {
-  std::ifstream input("/proc/self/mountinfo");
+  // systemd-mount asks PID 1 to create a host-namespace mount. The manager is
+  // sandboxed in its own (slave) mount namespace, so use PID 1's view as the
+  // source of truth instead of depending on propagation timing here.
+  std::ifstream input("/proc/1/mountinfo");
   std::string line;
   const std::string expected = (fs::path(kGatewayRoot) / gateway.id).string();
   while (std::getline(input, line)) {
