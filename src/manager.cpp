@@ -631,6 +631,8 @@ bool WriteDirectoryOutput(const Config &config, bool extension_enabled) {
       json_object *item = json_object_new_object();
       json_object_object_add(item, "id",
                              json_object_new_string(gateway.id.c_str()));
+      json_object_object_add(item, "name",
+                             json_object_new_string(gateway.name.c_str()));
       json_object_object_add(item, "kind",
                              json_object_new_string("virtual-media"));
       json_object_object_add(item, "role", json_object_new_string("gateway"));
