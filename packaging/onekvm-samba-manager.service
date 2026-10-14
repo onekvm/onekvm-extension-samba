@@ -5,6 +5,9 @@ Wants=systemd-tmpfiles-setup.service onekvm-extension-host.service
 
 [Service]
 Type=simple
+# Load the fixed CIFS module before applying the manager sandbox.
+# Built-in CIFS and local-only Samba still work when modprobe is unavailable.
+ExecStartPre=-+/sbin/modprobe cifs
 ExecStart=/usr/libexec/onekvm-samba-manager
 Restart=on-failure
 RestartSec=2s
