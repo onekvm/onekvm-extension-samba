@@ -12,6 +12,6 @@
 
 远程 Gateway 固定挂载到 `/data/onekvm/app-data/samba/gateways`。只有当 Gateway 已启用、挂载成功并勾选“用于虚拟媒体”时，runtime 才会在 `directories-output.json` 中动态发布 `kind: "virtual-media"`、`location: "data"` 的只读路径。
 
-Gateway 需要 `mount.cifs`，内核也需要启用 `CONFIG_CIFS`。能力缺失时配置仍会保存，UI 会显示原因，但不会发布虚拟媒体路径。
+安装插件时会通过软件包依赖一并安装 `cifs-utils` 和目标机型的 `onekvm-kernel-module-cifs`，后者包含 CIFS 所需的辅助模块。扩展宿主在启用插件前加载 `cifs`，无需默认把模块装入系统镜像。目标内核需要启用 `CONFIG_CIFS`；能力缺失时配置仍会保存，UI 会显示原因，但不会发布虚拟媒体路径。
 
 本机可运行 `make` 做基础编译；NanoKVM 的 runtime 和扩展软件包必须通过 `onekvm-distro` 的 OpenEmbedded recipe 构建。

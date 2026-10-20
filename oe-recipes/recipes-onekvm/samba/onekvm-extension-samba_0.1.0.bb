@@ -19,7 +19,7 @@ ONEKVM_EXTENSION_MANIFEST_TEMPLATE = "${S}/manifest.json.in"
 do_configure[noexec] = "1"
 
 do_compile() {
-    oe_runmake onekvm-extension-samba \
+    oe_runmake -C ${S} onekvm-extension-samba \
         CXX="${CXX}" \
         CPPFLAGS="${CPPFLAGS}" \
         CXXFLAGS="${CXXFLAGS}" \
@@ -27,7 +27,7 @@ do_compile() {
 }
 
 do_install() {
-    oe_runmake \
+    oe_runmake -C ${S} \
         DESTDIR=${D} \
         EXTENSION_ROOT=${ONEKVM_EXTENSION_ROOT} \
         VERSION=${PV} \
@@ -35,4 +35,4 @@ do_install() {
         install-extension
 }
 
-RDEPENDS:${PN} += "onekvm-samba-runtime"
+RDEPENDS:${PN} += "onekvm-samba-runtime onekvm-kernel-module-cifs"

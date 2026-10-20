@@ -24,7 +24,7 @@ SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 do_configure[noexec] = "1"
 
 do_compile() {
-    oe_runmake onekvm-samba-manager \
+    oe_runmake -C ${S} onekvm-samba-manager \
         CXX="${CXX}" \
         CPPFLAGS="${CPPFLAGS}" \
         CXXFLAGS="${CXXFLAGS}" \
@@ -32,14 +32,14 @@ do_compile() {
 }
 
 do_install() {
-    oe_runmake \
+    oe_runmake -C ${S} \
         DESTDIR=${D} \
         PREFIX=${prefix} \
         LIBEXECDIR=${libexecdir} \
         install-runtime
 }
 
-RDEPENDS:${PN} = "cifs-utils json-c samba shadow systemd"
+RDEPENDS:${PN} = "cifs-utils json-c samba shadow systemd onekvm-kernel-module-cifs"
 
 FILES:${PN} = " \
     ${libexecdir}/onekvm-samba-manager \

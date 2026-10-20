@@ -12,6 +12,6 @@ Integrated shares cannot be deleted, but may be disabled or made read-only. Cust
 
 Remote gateways mount beneath `/data/onekvm/app-data/samba/gateways`. A gateway is published in `directories-output.json` only while it is enabled, successfully mounted, and marked for virtual media. The generated catalog entry uses `kind: "virtual-media"`, `location: "data"`, and a read-only path.
 
-Gateway support requires `mount.cifs` and a kernel with `CONFIG_CIFS`. If either is absent, the configuration remains saved and the UI reports the missing capability; no virtual-media path is published.
+Installing the extension also installs `cifs-utils` and the target machine's `onekvm-kernel-module-cifs` package, including the CIFS helper modules. The extension host loads `cifs` before enabling the plugin; these modules need not be installed in the base image. The target kernel must enable `CONFIG_CIFS`. If support is absent, the configuration remains saved and the UI reports the missing capability; no virtual-media path is published.
 
 Build with `make`. OpenEmbedded recipes in `onekvm-distro` are the supported way to package the runtime and extension for NanoKVM images.

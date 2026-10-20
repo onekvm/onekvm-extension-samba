@@ -15,6 +15,16 @@
   "default_enabled": false,
   "permissions": [],
   "capabilities": [],
+  "kernel_modules": ["cifs"],
+  "services": [{
+    "id": "manager",
+    "unit": "onekvm-samba-manager.service",
+    "i18n": {
+      "default": { "name": "Samba", "description": "Manages local SMB sharing and remote SMB gateways." },
+      "zh": { "name": "Samba", "description": "管理本地 SMB 文件共享和远程 SMB Gateway。" },
+      "zh-TW": { "name": "Samba", "description": "管理本機 SMB 檔案分享和遠端 SMB Gateway。" }
+    }
+  }],
   "settings_schema": {
     "type": "object",
     "additionalProperties": false,
