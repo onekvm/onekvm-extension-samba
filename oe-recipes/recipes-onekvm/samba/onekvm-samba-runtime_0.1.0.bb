@@ -1,7 +1,7 @@
 SUMMARY = "Privileged runtime for the OneKVM Samba extension"
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=3c35942c830dfe74afdd64f3eb8c0bb5"
-PR = "r1"
+PR = "r2"
 
 # NanoKVM's installed opkg does not accept zstd-compressed data archives.
 OPKGBUILDCMD = "opkg-build -Z gzip"
