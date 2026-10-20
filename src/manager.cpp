@@ -23,6 +23,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <random>
 #include <set>
@@ -49,6 +50,7 @@ constexpr const char *kStorage = "/mnt/storage";
 constexpr const char *kSambaGroup = "onekvm-samba";
 constexpr const char *kExtensionGroup = "onekvm-extension";
 constexpr const char *kSmbUnit = "onekvm-samba-smbd.service";
+constexpr const char *kSmbPid = "/run/onekvm-samba/smbd.pid";
 constexpr std::size_t kMaxMessage = 1U << 20;
 
 volatile sig_atomic_t stopping = 0;
@@ -269,7 +271,18 @@ bool Run(const std::vector<std::string> &arguments,
 }
 
 bool SmbdActive() {
-  return Run({"/bin/systemctl", "is-active", "--quiet", kSmbUnit});
+  std::ifstream input(kSmbPid);
+  long raw_pid = 0;
+  input >> raw_pid;
+  if (!input || raw_pid <= 1 || raw_pid > std::numeric_limits<pid_t>::max())
+    return false;
+  const pid_t pid = static_cast<pid_t>(raw_pid);
+  if (kill(pid, 0) != 0 && errno != EPERM)
+    return false;
+  std::ifstream comm("/proc/" + std::to_string(pid) + "/comm");
+  std::string name;
+  std::getline(comm, name);
+  return name == "smbd";
 }
 
 bool ExtensionEnabled() {
