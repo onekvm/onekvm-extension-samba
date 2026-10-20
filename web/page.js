@@ -26,7 +26,9 @@
       confirmDeleteShare: 'Delete this custom share?', confirmDeleteUser: 'Delete this Samba user?',
       confirmDeleteGateway: 'Delete this gateway and unmount it?', saved: 'Saved.', created: 'Created.', deleted: 'Deleted.',
       selectFolder: 'Select a folder', select: 'Select', currentFolder: 'Current folder',
-      loadingFolders: 'Loading folders…', emptyFolder: 'This folder has no subfolders.', error: 'Operation failed',
+      loadingFolders: 'Loading folders…', emptyFolder: 'This folder has no subfolders.',
+      newFolder: 'New folder', folderName: 'Folder name', createFolder: 'Create',
+      folderCreated: 'Folder created.', invalidFolderName: 'Enter a valid folder name.', error: 'Operation failed',
     },
     zh: {
       description: '通过 SMB 共享用户数据，并将远程 Samba 共享连接为 Gateway。',
@@ -47,7 +49,9 @@
       confirmDeleteShare: '删除这个自定义共享？', confirmDeleteUser: '删除这个 Samba 用户？',
       confirmDeleteGateway: '删除这个 Gateway 并取消挂载？', saved: '已保存。', created: '已创建。', deleted: '已删除。',
       selectFolder: '选择文件夹', select: '选择', currentFolder: '当前文件夹',
-      loadingFolders: '正在加载文件夹…', emptyFolder: '此文件夹中没有子文件夹。', error: '操作失败',
+      loadingFolders: '正在加载文件夹…', emptyFolder: '此文件夹中没有子文件夹。',
+      newFolder: '新建文件夹', folderName: '文件夹名称', createFolder: '创建',
+      folderCreated: '文件夹已创建。', invalidFolderName: '请输入有效的文件夹名称。', error: '操作失败',
     },
     'zh-TW': {
       description: '透過 SMB 分享使用者資料，並將遠端 Samba 分享連接為 Gateway。',
@@ -68,7 +72,9 @@
       confirmDeleteShare: '刪除這個自訂分享？', confirmDeleteUser: '刪除這個 Samba 使用者？',
       confirmDeleteGateway: '刪除這個 Gateway 並取消掛載？', saved: '已儲存。', created: '已建立。', deleted: '已刪除。',
       selectFolder: '選擇資料夾', select: '選擇', currentFolder: '目前資料夾',
-      loadingFolders: '正在載入資料夾…', emptyFolder: '此資料夾中沒有子資料夾。', error: '操作失敗',
+      loadingFolders: '正在載入資料夾…', emptyFolder: '此資料夾中沒有子資料夾。',
+      newFolder: '新增資料夾', folderName: '資料夾名稱', createFolder: '建立',
+      folderCreated: '資料夾已建立。', invalidFolderName: '請輸入有效的資料夾名稱。', error: '操作失敗',
     },
   })
 
@@ -191,6 +197,7 @@
         const form = { ...gatewayForm.value }
         const method = form.id ? 'gateway_update' : 'gateway_add'
         if (form.id) delete form.password
+        else delete form.id
         if (await invoke(method, form, form.id ? t.saved : t.created)) gatewayOpen.value = false
       }
       function openGatewayPassword(gateway) {
@@ -301,6 +308,11 @@
           refreshLabel: t.refresh,
           loadingText: t.loadingFolders,
           emptyText: t.emptyFolder,
+          newFolderText: t.newFolder,
+          folderNameText: t.folderName,
+          createFolderText: t.createFolder,
+          folderCreatedText: t.folderCreated,
+          invalidFolderNameText: t.invalidFolderName,
           initialPath: shareForm.value.path,
           'onUpdate:show': (value) => { folderPickerOpen.value = value },
           onSelect: selectFolder,
