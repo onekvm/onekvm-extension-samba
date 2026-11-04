@@ -1,4 +1,5 @@
 #include <json-c/json.h>
+#include "change_watch.hpp"
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -497,13 +498,17 @@ bool AtomicWriteIfChanged(const fs::path &path, const std::string &data,
   return AtomicWrite(path, data, mode);
 }
 
-bool SaveConfig(const Config &config) {
+std::string ConfigText(const Config &config) {
   json_object *root = ConfigJSON(config);
   const std::string data =
       json_object_to_json_string_ext(root, JSON_C_TO_STRING_PRETTY) +
       std::string("\n");
   json_object_put(root);
-  return AtomicWrite(kConfig, data, 0600);
+  return data;
+}
+
+bool SaveConfig(const Config &config) {
+  return AtomicWrite(kConfig, ConfigText(config), 0600);
 }
 
 std::string MountInfoDecode(const std::string &value) {
@@ -591,8 +596,11 @@ bool UnmountGateway(Gateway &gateway) {
 }
 
 bool MountGateway(Gateway &gateway) {
-  if (GatewayMounted(gateway))
+  if (GatewayMounted(gateway)) {
+    gateway.retry_after = {};
+    gateway.last_error.clear();
     return true;
+  }
   if (std::chrono::steady_clock::now() < gateway.retry_after)
     return false;
   if (gateway.password.empty()) {
@@ -614,6 +622,8 @@ bool MountGateway(Gateway &gateway) {
   if (error || !fs::is_directory(target_status) || fs::is_symlink(target_status) ||
       !WriteCredential(gateway)) {
     gateway.last_error = "Could not prepare the remote share credentials";
+    gateway.retry_after = std::chrono::steady_clock::now() +
+                          std::chrono::seconds(30);
     return false;
   }
   std::string options = "credentials=" + CredentialPath(gateway).string() +
@@ -1163,27 +1173,53 @@ int main() {
     return 1;
   }
   bool last_enabled = ExtensionEnabled();
-  unsigned int reconcile_ticks = 0;
+  ChangeWatch changes(fs::path(kExtensionState).parent_path(), kData);
+  const int mounts = open("/proc/1/mountinfo", O_RDONLY | O_CLOEXEC);
+  auto recovery = std::chrono::steady_clock::now() + std::chrono::seconds(60);
   while (!stopping) {
-    pollfd descriptor{listener, POLLIN, 0};
-    const int ready = poll(&descriptor, 1, 1000);
-    if (ready > 0 && (descriptor.revents & POLLIN)) {
+    auto due = recovery;
+    for (const auto &gateway : config.gateways) {
+      if (last_enabled && gateway.enabled && gateway.retry_after != std::chrono::steady_clock::time_point{})
+        due = std::min(due, gateway.retry_after);
+    }
+    const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(due - std::chrono::steady_clock::now()).count();
+    pollfd descriptors[] = {{listener, POLLIN, 0}, {changes.Fd(), POLLIN, 0},
+                            {mounts, POLLPRI, 0}};
+    const int ready = poll(descriptors, 3, static_cast<int>(std::clamp<int64_t>(remaining, 0, 60000)));
+    if (ready < 0) {
+      if (errno == EINTR) continue;
+      break;
+    }
+    if (descriptors[0].revents & POLLIN) {
       const int client = accept4(listener, nullptr, nullptr, SOCK_CLOEXEC);
       if (client >= 0) {
         ServeClient(client, config);
         close(client);
       }
     }
-    const bool enabled = ExtensionEnabled();
-    if (enabled != last_enabled) {
-      Reconcile(config);
-      last_enabled = enabled;
-    }
-    if (++reconcile_ticks >= 10) {
+    const int changed = changes.Drain();
+    const bool expired = std::chrono::steady_clock::now() >= due;
+    if (changed || expired || descriptors[2].revents & (POLLPRI | POLLERR)) {
+      if (changed & (ChangeWatch::Config | ChangeWatch::Overflow)) {
+        Config updated;
+        // Control requests have already applied their own successful writes.
+        // Do not restart smbd a second time for the resulting inotify event.
+        if (LoadConfig(updated) && ConfigText(updated) != ConfigText(config)) {
+          config = std::move(updated);
+          Reconcile(config);
+        }
+      }
+      const bool enabled = ExtensionEnabled();
+      if (enabled != last_enabled) {
+        Reconcile(config);
+        last_enabled = enabled;
+      }
       ReconcileGateways(config);
-      reconcile_ticks = 0;
+      changes.Arm();
+      recovery = std::chrono::steady_clock::now() + std::chrono::seconds(60);
     }
   }
+  if (mounts >= 0) close(mounts);
   close(listener);
   unlink(kSocket);
   Run({"/bin/systemctl", "stop", kSmbUnit});

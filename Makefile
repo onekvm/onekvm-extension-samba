@@ -17,7 +17,7 @@ all: onekvm-extension-samba onekvm-samba-manager
 onekvm-extension-samba: src/cli.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -Wall -Wextra -Wpedantic $< $(LDFLAGS) $(LDLIBS) -o $@
 
-onekvm-samba-manager: src/manager.cpp
+onekvm-samba-manager: src/manager.cpp src/change_watch.hpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -Wall -Wextra -Wpedantic $< $(LDFLAGS) $(LDLIBS) -o $@
 
 install-runtime: onekvm-samba-manager
