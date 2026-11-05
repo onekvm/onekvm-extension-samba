@@ -383,17 +383,15 @@
       .smb-inline-control { color: var(--muted-foreground); font-size: 12px; }
       .smb-empty { padding: 36px 16px; border: 1px dashed var(--border); border-radius: var(--radius-large); color: var(--muted-foreground); text-align: center; }
       .smb-modal { width: min(500px, calc(100vw - 28px)); }
-      .smb-gateway-modal { width: min(680px, calc(100vw - 28px)); }
       .smb-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
       .smb-path-input { display: flex; width: 100%; align-items: center; gap: 8px; }
       .smb-path-input code { min-width: 0; flex: 1; overflow: hidden; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--muted); color: var(--foreground); font-family: var(--onekvm-font-mono); text-overflow: ellipsis; white-space: nowrap; }
-      .smb-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
-      .smb-form-switches { display: flex; flex-wrap: wrap; gap: 18px; }
+      .smb-form-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+      .smb-form-switches { display: grid; gap: 14px; }
       .smb-form-switch { justify-content: space-between; color: var(--foreground); font-size: 13px; }
       @media (max-width: 700px) {
         .smb-service-main, .smb-row, .smb-section-lead { align-items: stretch; flex-direction: column; }
         .smb-service-control, .smb-row-controls { justify-content: space-between; }
-        .smb-form-grid { grid-template-columns: 1fr; }
       }
       @media (max-width: 440px) { .smb-workgroup { grid-template-columns: 1fr; } }
     `],
