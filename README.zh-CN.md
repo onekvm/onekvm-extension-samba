@@ -14,4 +14,6 @@
 
 安装插件时会通过软件包依赖一并安装 `cifs-utils` 和目标机型的 `onekvm-kernel-module-cifs`，后者包含 CIFS 所需的辅助模块。扩展宿主在启用插件前加载 `cifs`，无需默认把模块装入系统镜像。目标内核需要启用 `CONFIG_CIFS`；能力缺失时配置仍会保存，UI 会显示原因，但不会发布虚拟媒体路径。
 
+在线安装 runtime 时，先使用 `systemd-tmpfiles` 应用 `onekvm-samba.conf`，再启动管理服务，确保 systemd 创建服务挂载命名空间前所有可写目录已经存在。插件要求 runtime 的包版本不低于同次构建的插件包版本；两者一同发布时保持包 revision 同步。
+
 本机可运行 `make` 做基础编译；NanoKVM 的 runtime 和扩展软件包必须通过 `onekvm-distro` 的 OpenEmbedded recipe 构建。

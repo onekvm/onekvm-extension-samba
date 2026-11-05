@@ -41,6 +41,15 @@ do_install() {
 
 RDEPENDS:${PN} = "cifs-utils json-c samba shadow systemd onekvm-kernel-module-cifs"
 
+# The system tmpfiles service already ran before an online plugin install.
+# Create writable paths before systemd's appended postinstall starts the
+# manager and applies its mount namespace.
+pkg_postinst:${PN}() {
+    if [ -z "$D" ]; then
+        systemd-tmpfiles --create ${nonarch_libdir}/tmpfiles.d/onekvm-samba.conf
+    fi
+}
+
 FILES:${PN} = " \
     ${libexecdir}/onekvm-samba-manager \
     ${systemd_system_unitdir}/onekvm-samba-manager.service \

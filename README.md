@@ -14,4 +14,6 @@ Remote gateways mount beneath `/data/onekvm/app-data/samba/gateways`. A gateway 
 
 Installing the extension also installs `cifs-utils` and the target machine's `onekvm-kernel-module-cifs` package, including the CIFS helper modules. The extension host loads `cifs` before enabling the plugin; these modules need not be installed in the base image. The target kernel must enable `CONFIG_CIFS`. If support is absent, the configuration remains saved and the UI reports the missing capability; no virtual-media path is published.
 
+Online runtime installation applies `onekvm-samba.conf` with `systemd-tmpfiles` before starting the manager, so its writable directories exist before systemd creates the service's mount namespace. The extension requires a runtime at least as new as its package build; keep their package revisions aligned when releasing them together.
+
 Build with `make`. OpenEmbedded recipes in `onekvm-distro` are the supported way to package the runtime and extension for NanoKVM images.

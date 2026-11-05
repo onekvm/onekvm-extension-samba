@@ -35,4 +35,4 @@ do_install() {
         install-extension
 }
 
-RDEPENDS:${PN} += "onekvm-samba-runtime onekvm-kernel-module-cifs"
+RDEPENDS:${PN} += "onekvm-samba-runtime (>= ${EXTENDPKGV}) onekvm-kernel-module-cifs"
