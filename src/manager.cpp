@@ -10,6 +10,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/vfs.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -40,7 +41,10 @@ namespace {
 constexpr const char *kSocket = "/run/onekvm-samba/control.sock";
 constexpr const char *kData = "/data/onekvm/samba";
 constexpr const char *kConfig = "/data/onekvm/samba/config.json";
-constexpr const char *kSmbConfig = "/data/onekvm/samba/smb.conf";
+constexpr const char *kSmbConfig = "/run/onekvm-samba/smb.conf";
+constexpr const char *kAdminSmbConfig = "/run/onekvm-samba/admin.conf";
+constexpr const char *kPrivate = "/data/onekvm/samba/private";
+constexpr const char *kRuntimePrivate = "/run/onekvm-samba/private";
 constexpr const char *kExtensionState = "/etc/onekvm/extensions/samba.json";
 constexpr const char *kExtensionData = "/data/onekvm/app-data/samba";
 constexpr const char *kGatewayRoot = "/data/onekvm/app-data/samba/gateways";
@@ -699,7 +703,7 @@ bool EnsureUnixUser(const std::string &name) {
 bool SetSambaPassword(const std::string &name, const std::string &password,
                       bool add) {
   const std::string input = password + "\n" + password + "\n";
-  std::vector<std::string> args = {"/usr/bin/smbpasswd", "-c", kSmbConfig,
+  std::vector<std::string> args = {"/usr/bin/smbpasswd", "-c", kAdminSmbConfig,
                                    "-s"};
   if (add)
     args.push_back("-a");
@@ -713,7 +717,7 @@ bool DeleteUnixUser(const std::string &name) {
   return Run({"/usr/sbin/userdel", name});
 }
 
-bool WriteSmbConfig(const Config &config) {
+bool WriteSmbConfig(const Config &config, const char *path, const char *private_dir) {
   std::string output =
       "[global]\n"
       "server role = standalone server\n"
@@ -729,14 +733,14 @@ bool WriteSmbConfig(const Config &config) {
       "printcap name = /dev/null\n"
       "unix password sync = no\n"
       "pam password change = no\n"
-      "passdb backend = tdbsam:/data/onekvm/samba/private/passdb.tdb\n"
-      "private dir = /data/onekvm/samba/private\n"
-      "state directory = /data/onekvm/samba/state\n"
-      "cache directory = /data/onekvm/samba/cache\n"
+      "passdb backend = tdbsam:" + std::string(private_dir) + "/passdb.tdb\n"
+      "private dir = " + private_dir + "\n" +
+      "state directory = /run/onekvm-samba/state\n"
+      "cache directory = /run/onekvm-samba/cache\n"
       "lock directory = /run/onekvm-samba/lock\n"
       "pid directory = /run/onekvm-samba\n"
       "ncalrpc dir = /run/onekvm-samba/ncalrpc\n"
-      "log file = /data/onekvm/samba/log/log.%m\n"
+      "log file = /run/onekvm-samba/log/log.%m\n"
       "max log size = 1024\n"
       "logging = file\n"
       "workgroup = " + config.workgroup + "\n\n";
@@ -752,7 +756,62 @@ bool WriteSmbConfig(const Config &config) {
     output += "create mask = 0664\n directory mask = 0775\n";
     output += "follow symlinks = yes\n wide links = no\n\n";
   }
-  return AtomicWrite(kSmbConfig, output, 0600);
+  return AtomicWriteIfChanged(path, output, 0600);
+}
+
+bool UpdateSmbWriteDependency(const Config &config) {
+  struct stat userdata {};
+  struct statfs filesystem {};
+  constexpr long f2fs_magic = 0xF2F52010;
+  const bool managed_storage = stat(kStorage, &userdata) == 0 &&
+      statfs(kStorage, &filesystem) == 0 &&
+      static_cast<unsigned long>(filesystem.f_type) == f2fs_magic;
+  const bool needs_lease = managed_storage &&
+      std::any_of(config.shares.begin(), config.shares.end(), [&](const Share &share) {
+        struct stat target {};
+        return share.enabled && !share.read_only &&
+               stat(share.path.c_str(), &target) == 0 && target.st_dev == userdata.st_dev;
+      });
+  const fs::path directory = "/run/systemd/system/onekvm-samba-smbd.service.d";
+  const fs::path path = directory / "30-userdata-write.conf";
+  std::error_code error;
+  if (fs::exists(path, error) == needs_lease && !error)
+    return true;
+  if (needs_lease) {
+    fs::create_directories(directory, error);
+    if (error || !AtomicWrite(path,
+        "[Unit]\nBindsTo=onekvm-userdata-runtime@samba.service\n"
+        "After=onekvm-userdata-runtime@samba.service\n", 0644))
+      return false;
+  } else {
+    // Drain the writer before dropping its dependency. Reloading the unit
+    // graph alone does not stop a lease acquired by the previous start.
+    if (!Run({"/bin/systemctl", "stop", kSmbUnit,
+              "onekvm-userdata-runtime@samba.service"}) ||
+        !fs::remove(path, error) || error)
+      return false;
+  }
+  return Run({"/bin/systemctl", "daemon-reload"});
+}
+
+bool PrepareServingDatabases() {
+  std::error_code error;
+  fs::create_directory(kRuntimePrivate, error);
+  if (error || chmod(kRuntimePrivate, 0700) != 0)
+    return false;
+  // The manager serializes account changes. smbd only opens the runtime
+  // copies, and is stopped before they are replaced.
+  for (const char *name : {"secrets.tdb", "passdb.tdb"}) {
+    const fs::path source = fs::path(kPrivate) / name;
+    std::ifstream input(source, std::ios::binary);
+    if (!input)
+      return false;
+    const std::string bytes{std::istreambuf_iterator<char>(input), {}};
+    if (input.bad() || bytes.empty() ||
+        !AtomicWrite(fs::path(kRuntimePrivate) / name, bytes, 0600))
+      return false;
+  }
+  return true;
 }
 
 bool Reconcile(Config &config, bool reconcile_gateways = true) {
@@ -764,7 +823,7 @@ bool Reconcile(Config &config, bool reconcile_gateways = true) {
     if (error)
       return false;
   }
-  if (!WriteSmbConfig(config) ||
+  if (!WriteSmbConfig(config, kAdminSmbConfig, kPrivate) ||
       (reconcile_gateways ? !ReconcileGateways(config)
                           : !WriteDirectoryOutput(config, ExtensionEnabled())))
     return false;
@@ -772,8 +831,14 @@ bool Reconcile(Config &config, bool reconcile_gateways = true) {
                       !config.users.empty() &&
                       std::any_of(config.shares.begin(), config.shares.end(),
                                   [](const Share &share) { return share.enabled; });
-  if (wanted)
-    return Run({"/bin/systemctl", "restart", kSmbUnit});
+  if (wanted) {
+    if (!Run({"/bin/systemctl", "stop", kSmbUnit}) ||
+        !PrepareServingDatabases() ||
+        !WriteSmbConfig(config, kSmbConfig, kRuntimePrivate) ||
+        !UpdateSmbWriteDependency(config))
+      return false;
+    return Run({"/bin/systemctl", "start", kSmbUnit});
+  }
   return Run({"/bin/systemctl", "stop", kSmbUnit});
 }
 
@@ -921,7 +986,8 @@ std::string Handle(json_object *request, Config &config) {
       return Error("too many Samba users");
     if (getpwnam(username.c_str()) != nullptr)
       return Error("a system account already uses this name");
-    if (!EnsureUnixUser(username) || !SetSambaPassword(username, password, true)) {
+    if (!Run({"/usr/bin/net", "-s", kAdminSmbConfig, "getlocalsid"}) ||
+        !EnsureUnixUser(username) || !SetSambaPassword(username, password, true)) {
       DeleteUnixUser(username);
       return Error("could not create Samba user");
     }
@@ -945,7 +1011,7 @@ std::string Handle(json_object *request, Config &config) {
     const auto found = std::find(config.users.begin(), config.users.end(), username);
     if (found == config.users.end())
       return Error("Samba user not found");
-    Run({"/usr/bin/smbpasswd", "-c", kSmbConfig, "-x", username});
+    Run({"/usr/bin/smbpasswd", "-c", kAdminSmbConfig, "-x", username});
     if (!DeleteUnixUser(username))
       return Error("could not delete Unix mapping account");
     config.users.erase(found);
@@ -1125,6 +1191,27 @@ int Listen() {
   return fd;
 }
 
+bool EnsureDirectoryMode(const char *path, mode_t mode) {
+  struct stat current {};
+  if (lstat(path, &current) != 0 || !S_ISDIR(current.st_mode) ||
+      current.st_uid != 0 || current.st_gid != 0)
+    return false;
+  return (current.st_mode & 07777) == mode || chmod(path, mode) == 0;
+}
+
+bool ValidExtensionDataDirectory() {
+  struct stat current {};
+  if (lstat(kExtensionData, &current) != 0 || !S_ISDIR(current.st_mode))
+    return false;
+  const mode_t mode = current.st_mode & 07777;
+  if (current.st_uid == 0 && current.st_gid == 0)
+    return mode == 0755; // Initial directory from the runtime package.
+  const passwd *owner = getpwnam(kExtensionGroup);
+  const group *shared = getgrnam(kExtensionGroup);
+  return owner && shared && current.st_uid == owner->pw_uid &&
+         current.st_gid == shared->gr_gid && mode == 0750;
+}
+
 } // namespace
 
 int main() {
@@ -1133,9 +1220,9 @@ int main() {
   signal(SIGPIPE, SIG_IGN);
   std::error_code error;
   for (const char *directory : {kData, "/data/onekvm/samba/private",
-                                "/data/onekvm/samba/state",
-                                "/data/onekvm/samba/cache",
-                                "/data/onekvm/samba/log",
+                                "/run/onekvm-samba/state",
+                                "/run/onekvm-samba/cache",
+                                "/run/onekvm-samba/log",
                                 kCredentialRoot, kExtensionData, kGatewayRoot,
                                 "/run/onekvm-samba/lock",
                                 "/run/onekvm-samba/ncalrpc"})
@@ -1149,12 +1236,13 @@ int main() {
       return 1;
     }
   }
-  if (chmod(kData, 0700) != 0 || chmod(kCredentialRoot, 0700) != 0 ||
-      chmod("/data/onekvm/samba/state", 0755) != 0 ||
-      chmod("/data/onekvm/samba/cache", 0755) != 0 ||
-      chmod("/run/onekvm-samba/lock", 0755) != 0 ||
-      chmod(kExtensionData, 0755) != 0 || chmod(kGatewayRoot, 0755) != 0 ||
-      chown(kExtensionData, 0, 0) != 0 || chown(kGatewayRoot, 0, 0) != 0) {
+  if (!EnsureDirectoryMode(kData, 0700) ||
+      !EnsureDirectoryMode(kCredentialRoot, 0700) ||
+      !EnsureDirectoryMode("/run/onekvm-samba/state", 0755) ||
+      !EnsureDirectoryMode("/run/onekvm-samba/cache", 0755) ||
+      !EnsureDirectoryMode("/run/onekvm-samba/lock", 0755) ||
+      !ValidExtensionDataDirectory() ||
+      !EnsureDirectoryMode(kGatewayRoot, 0755)) {
     std::cerr << "onekvm-samba-manager: secure data directories: "
               << std::strerror(errno) << '\n';
     return 1;
@@ -1164,7 +1252,6 @@ int main() {
     std::cerr << "onekvm-samba-manager: invalid configuration\n";
     return 1;
   }
-  SaveConfig(config);
   Reconcile(config);
   const int listener = Listen();
   if (listener < 0) {

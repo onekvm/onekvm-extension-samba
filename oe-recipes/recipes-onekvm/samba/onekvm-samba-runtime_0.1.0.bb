@@ -24,7 +24,7 @@ SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 do_configure[noexec] = "1"
 
 do_compile() {
-    oe_runmake -C ${S} onekvm-samba-manager \
+    oe_runmake -B -C ${S} onekvm-samba-manager \
         CXX="${CXX}" \
         CPPFLAGS="${CPPFLAGS}" \
         CXXFLAGS="${CXXFLAGS}" \
@@ -39,7 +39,7 @@ do_install() {
         install-runtime
 }
 
-RDEPENDS:${PN} = "cifs-utils json-c samba shadow systemd onekvm-kernel-module-cifs"
+RDEPENDS:${PN} = "onekvm-extension-storage-runtime-write cifs-utils json-c samba shadow systemd onekvm-kernel-module-cifs"
 
 # The system tmpfiles service already ran before an online plugin install.
 # Create writable paths before systemd's appended postinstall starts the

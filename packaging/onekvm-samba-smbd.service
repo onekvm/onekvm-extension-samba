@@ -1,11 +1,11 @@
 [Unit]
 Description=OneKVM integrated Samba server
 After=network.target mnt-storage.mount
-ConditionPathExists=/data/onekvm/samba/smb.conf
+ConditionPathExists=/run/onekvm-samba/smb.conf
 
 [Service]
 Type=notify
-ExecStart=/usr/sbin/smbd --foreground --no-process-group --configfile=/data/onekvm/samba/smb.conf
+ExecStart=/usr/sbin/smbd --foreground --no-process-group --configfile=/run/onekvm-samba/smb.conf
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=2s

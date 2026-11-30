@@ -19,7 +19,7 @@ ONEKVM_EXTENSION_MANIFEST_TEMPLATE = "${S}/manifest.json.in"
 do_configure[noexec] = "1"
 
 do_compile() {
-    oe_runmake -C ${S} onekvm-extension-samba \
+    oe_runmake -B -C ${S} onekvm-extension-samba \
         CXX="${CXX}" \
         CPPFLAGS="${CPPFLAGS}" \
         CXXFLAGS="${CXXFLAGS}" \
