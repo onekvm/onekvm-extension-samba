@@ -27,6 +27,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <optional>
 #include <random>
 #include <set>
 #include <sstream>
@@ -54,6 +55,8 @@ constexpr const char *kCredentialRoot = "/data/onekvm/samba/credentials";
 constexpr const char *kStorage = "/mnt/storage";
 constexpr const char *kSambaGroup = "onekvm-samba";
 constexpr const char *kExtensionGroup = "onekvm-extension";
+// The extension host derives the account name from the manifest ID "samba".
+constexpr const char *kDedicatedUser = "okv-fe0e5c1142d79e16964a2626075";
 constexpr const char *kSmbUnit = "onekvm-samba-smbd.service";
 constexpr const char *kSmbPid = "/run/onekvm-samba/smbd.pid";
 constexpr std::size_t kMaxMessage = 1U << 20;
@@ -1199,17 +1202,30 @@ bool EnsureDirectoryMode(const char *path, mode_t mode) {
   return (current.st_mode & 07777) == mode || chmod(path, mode) == 0;
 }
 
-bool ValidExtensionDataDirectory() {
+std::optional<uid_t> ExtensionDataOwner() {
   struct stat current {};
   if (lstat(kExtensionData, &current) != 0 || !S_ISDIR(current.st_mode))
-    return false;
+    return std::nullopt;
   const mode_t mode = current.st_mode & 07777;
-  if (current.st_uid == 0 && current.st_gid == 0)
-    return mode == 0755; // Initial directory from the runtime package.
-  const passwd *owner = getpwnam(kExtensionGroup);
-  const group *shared = getgrnam(kExtensionGroup);
-  return owner && shared && current.st_uid == owner->pw_uid &&
-         current.st_gid == shared->gr_gid && mode == 0750;
+  if (current.st_uid == 0 && current.st_gid == 0 && mode == 0755)
+    return 0; // Initial directory from the runtime package.
+  const passwd *owner = getpwuid(current.st_uid);
+  if (!owner || current.st_gid != owner->pw_gid || mode != 0750)
+    return std::nullopt;
+  const std::string_view name(owner->pw_name);
+  if (name != kExtensionGroup && name != kDedicatedUser)
+    return std::nullopt;
+  return current.st_uid;
+}
+
+bool AuthorizedClient(int fd) {
+  ucred peer{};
+  socklen_t length = sizeof(peer);
+  if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &length) != 0)
+    return false;
+  // The packaged directory remains root-owned until the host prepares the
+  // frontend. In particular, a migration in progress grants no access.
+  return peer.uid != 0 && ExtensionDataOwner() == peer.uid;
 }
 
 } // namespace
@@ -1241,7 +1257,7 @@ int main() {
       !EnsureDirectoryMode("/run/onekvm-samba/state", 0755) ||
       !EnsureDirectoryMode("/run/onekvm-samba/cache", 0755) ||
       !EnsureDirectoryMode("/run/onekvm-samba/lock", 0755) ||
-      !ValidExtensionDataDirectory() ||
+      !ExtensionDataOwner() ||
       !EnsureDirectoryMode(kGatewayRoot, 0755)) {
     std::cerr << "onekvm-samba-manager: secure data directories: "
               << std::strerror(errno) << '\n';
@@ -1280,7 +1296,8 @@ int main() {
     if (descriptors[0].revents & POLLIN) {
       const int client = accept4(listener, nullptr, nullptr, SOCK_CLOEXEC);
       if (client >= 0) {
-        ServeClient(client, config);
+        if (AuthorizedClient(client))
+          ServeClient(client, config);
         close(client);
       }
     }
