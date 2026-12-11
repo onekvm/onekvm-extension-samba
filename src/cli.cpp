@@ -14,7 +14,7 @@
 
 namespace {
 
-constexpr const char *kSocket = "/run/onekvm-samba/control.sock";
+constexpr const char *kSocket = "/run/onekvm/samba/control.sock";
 constexpr std::size_t kMaxMessage = 1U << 20;
 
 int Fail(const std::string &message) {
