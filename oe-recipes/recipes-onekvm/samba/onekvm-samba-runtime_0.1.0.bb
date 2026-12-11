@@ -3,9 +3,6 @@ LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=3c35942c830dfe74afdd64f3eb8c0bb5"
 PR = "r3"
 
-# NanoKVM's installed opkg does not accept zstd-compressed data archives.
-OPKGBUILDCMD = "opkg-build -Z gzip"
-
 ONEKVM_COMPONENT_GIT_URI ??= "git://github.com/onekvm/onekvm-extension-samba.git;protocol=https;branch=main"
 ONEKVM_COMPONENT_SRCREV ??= ""
 SRC_URI = "${ONEKVM_COMPONENT_GIT_URI}"
@@ -13,13 +10,9 @@ SRCREV = "${ONEKVM_COMPONENT_SRCREV}"
 
 DEPENDS = "json-c"
 
-inherit systemd useradd
-
-USERADD_PACKAGES = "${PN}"
-GROUPADD_PARAM:${PN} = "--system onekvm-samba"
-
-SYSTEMD_SERVICE:${PN} = "onekvm-samba-manager.service"
-SYSTEMD_AUTO_ENABLE:${PN} = "enable"
+OPKGBUILDCMD = "opkg-build -Z gzip"
+ONEKVM_SAMBA_RUNTIME_ROOT = "/data/onekvm/privileged-runtimes/onekvm-samba-runtime"
+PACKAGE_ADD_METADATA_IPK:${PN} = "X-OneKVM-Privileged-Runtime: samba"
 
 do_configure[noexec] = "1"
 
@@ -34,25 +27,24 @@ do_compile() {
 do_install() {
     oe_runmake -C ${S} \
         DESTDIR=${D} \
-        PREFIX=${prefix} \
-        LIBEXECDIR=${libexecdir} \
+        RUNTIME_ROOT=${ONEKVM_SAMBA_RUNTIME_ROOT} \
         install-runtime
 }
 
-RDEPENDS:${PN} = "onekvm-extension-storage-runtime-write cifs-utils json-c samba shadow systemd onekvm-kernel-module-cifs"
+RDEPENDS:${PN} = "onekvm-extension-storage-runtime-write cifs-utils samba shadow systemd onekvm-kernel-module-cifs"
 
-# The system tmpfiles service already ran before an online plugin install.
-# Create writable paths before systemd's appended postinstall starts the
-# manager and applies its mount namespace.
-pkg_postinst:${PN}() {
-    if [ -z "$D" ]; then
-        systemd-tmpfiles --create ${nonarch_libdir}/tmpfiles.d/onekvm-samba.conf
-    fi
+python onekvm_samba_assert_scriptless() {
+    import oe.packagedata
+
+    pn = d.getVar("PN")
+    metadata = oe.packagedata.read_subpkgdata(pn, d)
+    for script in ("pkg_preinst", "pkg_postinst", "pkg_prerm", "pkg_postrm"):
+        if metadata.get("%s:%s" % (script, pn), "").strip():
+            bb.fatal("%s: privileged Samba runtime may not define %s" % (pn, script))
 }
 
-FILES:${PN} = " \
-    ${libexecdir}/onekvm-samba-manager \
-    ${systemd_system_unitdir}/onekvm-samba-manager.service \
-    ${systemd_system_unitdir}/onekvm-samba-smbd.service \
-    ${nonarch_libdir}/tmpfiles.d/onekvm-samba.conf \
-"
+do_package_write_ipk[prefuncs] += "onekvm_samba_assert_scriptless"
+
+PACKAGES = "${PN}-dbg ${PN}"
+FILES:${PN}-dbg = "${ONEKVM_SAMBA_RUNTIME_ROOT}/bin/.debug"
+FILES:${PN} = "${ONEKVM_SAMBA_RUNTIME_ROOT}"

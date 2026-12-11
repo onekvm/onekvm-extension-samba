@@ -39,13 +39,13 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr const char *kSocket = "/run/onekvm-samba/control.sock";
+constexpr const char *kSocket = "/run/onekvm/samba/control.sock";
 constexpr const char *kData = "/data/onekvm/samba";
 constexpr const char *kConfig = "/data/onekvm/samba/config.json";
-constexpr const char *kSmbConfig = "/run/onekvm-samba/smb.conf";
-constexpr const char *kAdminSmbConfig = "/run/onekvm-samba/admin.conf";
+constexpr const char *kSmbConfig = "/run/onekvm/samba/smb.conf";
+constexpr const char *kAdminSmbConfig = "/run/onekvm/samba/admin.conf";
 constexpr const char *kPrivate = "/data/onekvm/samba/private";
-constexpr const char *kRuntimePrivate = "/run/onekvm-samba/private";
+constexpr const char *kRuntimePrivate = "/run/onekvm/samba/private";
 constexpr const char *kExtensionState = "/etc/onekvm/extensions/samba.json";
 constexpr const char *kExtensionData = "/data/onekvm/app-data/samba";
 constexpr const char *kGatewayRoot = "/data/onekvm/app-data/samba/gateways";
@@ -58,7 +58,7 @@ constexpr const char *kExtensionGroup = "onekvm-extension";
 // The extension host derives the account name from the manifest ID "samba".
 constexpr const char *kDedicatedUser = "okv-fe0e5c1142d79e16964a2626075";
 constexpr const char *kSmbUnit = "onekvm-samba-smbd.service";
-constexpr const char *kSmbPid = "/run/onekvm-samba/smbd.pid";
+constexpr const char *kSmbPid = "/run/onekvm/samba/smbd.pid";
 constexpr std::size_t kMaxMessage = 1U << 20;
 
 volatile sig_atomic_t stopping = 0;
@@ -699,7 +699,7 @@ bool ReconcileGateways(Config &config) {
 bool EnsureUnixUser(const std::string &name) {
   if (getpwnam(name.c_str()) != nullptr)
     return true;
-  return Run({"/usr/sbin/useradd", "-M", "-d", kStorage, "-s",
+  return Run({"/usr/sbin/useradd", "-M", "-l", "-d", kStorage, "-s",
               "/sbin/nologin", "-g", kSambaGroup, name});
 }
 
@@ -738,12 +738,12 @@ bool WriteSmbConfig(const Config &config, const char *path, const char *private_
       "pam password change = no\n"
       "passdb backend = tdbsam:" + std::string(private_dir) + "/passdb.tdb\n"
       "private dir = " + private_dir + "\n" +
-      "state directory = /run/onekvm-samba/state\n"
-      "cache directory = /run/onekvm-samba/cache\n"
-      "lock directory = /run/onekvm-samba/lock\n"
-      "pid directory = /run/onekvm-samba\n"
-      "ncalrpc dir = /run/onekvm-samba/ncalrpc\n"
-      "log file = /run/onekvm-samba/log/log.%m\n"
+      "state directory = /run/onekvm/samba/state\n"
+      "cache directory = /run/onekvm/samba/cache\n"
+      "lock directory = /run/onekvm/samba/lock\n"
+      "pid directory = /run/onekvm/samba\n"
+      "ncalrpc dir = /run/onekvm/samba/ncalrpc\n"
+      "log file = /run/onekvm/samba/log/log.%m\n"
       "max log size = 1024\n"
       "logging = file\n"
       "workgroup = " + config.workgroup + "\n\n";
@@ -1210,12 +1210,15 @@ std::optional<uid_t> ExtensionDataOwner() {
   if (current.st_uid == 0 && current.st_gid == 0 && mode == 0755)
     return 0; // Initial directory from the runtime package.
   const passwd *owner = getpwuid(current.st_uid);
-  if (!owner || current.st_gid != owner->pw_gid || mode != 0750)
+  if (!owner)
     return std::nullopt;
   const std::string_view name(owner->pw_name);
-  if (name != kExtensionGroup && name != kDedicatedUser)
-    return std::nullopt;
-  return current.st_uid;
+  if (name == kDedicatedUser && current.st_gid == 0 && mode == 0710)
+    return current.st_uid; // Core can traverse to gateway mounts without ACLs.
+  if ((name == kExtensionGroup || name == kDedicatedUser) &&
+      current.st_gid == owner->pw_gid && mode == 0750)
+    return current.st_uid; // Layout used by older hosts.
+  return std::nullopt;
 }
 
 bool AuthorizedClient(int fd) {
@@ -1236,12 +1239,12 @@ int main() {
   signal(SIGPIPE, SIG_IGN);
   std::error_code error;
   for (const char *directory : {kData, "/data/onekvm/samba/private",
-                                "/run/onekvm-samba/state",
-                                "/run/onekvm-samba/cache",
-                                "/run/onekvm-samba/log",
+                                "/run/onekvm/samba/state",
+                                "/run/onekvm/samba/cache",
+                                "/run/onekvm/samba/log",
                                 kCredentialRoot, kExtensionData, kGatewayRoot,
-                                "/run/onekvm-samba/lock",
-                                "/run/onekvm-samba/ncalrpc"})
+                                "/run/onekvm/samba/lock",
+                                "/run/onekvm/samba/ncalrpc"})
     fs::create_directories(directory, error);
   for (const char *directory : {kData, kCredentialRoot, kExtensionData,
                                 kGatewayRoot}) {
@@ -1254,9 +1257,9 @@ int main() {
   }
   if (!EnsureDirectoryMode(kData, 0700) ||
       !EnsureDirectoryMode(kCredentialRoot, 0700) ||
-      !EnsureDirectoryMode("/run/onekvm-samba/state", 0755) ||
-      !EnsureDirectoryMode("/run/onekvm-samba/cache", 0755) ||
-      !EnsureDirectoryMode("/run/onekvm-samba/lock", 0755) ||
+      !EnsureDirectoryMode("/run/onekvm/samba/state", 0755) ||
+      !EnsureDirectoryMode("/run/onekvm/samba/cache", 0755) ||
+      !EnsureDirectoryMode("/run/onekvm/samba/lock", 0755) ||
       !ExtensionDataOwner() ||
       !EnsureDirectoryMode(kGatewayRoot, 0755)) {
     std::cerr << "onekvm-samba-manager: secure data directories: "
@@ -1327,8 +1330,9 @@ int main() {
   close(listener);
   unlink(kSocket);
   Run({"/bin/systemctl", "stop", kSmbUnit});
+  bool unmounted = true;
   for (Gateway &gateway : config.gateways)
-    UnmountGateway(gateway);
+    unmounted = UnmountGateway(gateway) && unmounted;
   WriteDirectoryOutput(config, false);
-  return 0;
+  return unmounted ? 0 : 1;
 }
