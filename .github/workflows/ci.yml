@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  manager-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test change notifications and data directory ownership
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ libjson-c-dev
+          make test
+
+  build-ipk:
+    uses: onekvm/onekvm-actions/.github/workflows/build-extension.yml@v0.2-preview
+    with:
+      extension_id: samba
+      recipes: onekvm-extension-samba onekvm-samba-runtime
+      # The QEMU job builds the x86 package from the same checkout.
+      architectures: '["riscv64_c906","aarch64_cortex-a53","arm_cortex-a7t2hf-neon-vfpv4"]'
+
+  oe-x86:
+    name: Samba release signature policy
+    uses: onekvm/onekvm-actions/.github/workflows/oe-x86-integration.yml@c495414436249604c9985c7fca3efb9ff09c9deb
+    with:
+      mode: extension
+      extension_id: samba
+      # Include the shared libraries needed by Samba on the minimal guest.
+      recipes: >-
+        onekvm-extension-samba onekvm-samba-runtime json-c cifs-utils samba
+        libtalloc libtdb libtevent popt gnutls krb5 ncurses libtasn1 nettle ngtcp2
+      test_package: true
+      test_samba_release_policy: true
